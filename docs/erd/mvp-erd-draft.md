@@ -1,0 +1,236 @@
+# Dona Nobis Pacem MVP ERD 초안
+
+- 상태: 초안 (테이블·제약조건 검토 전)
+- 작성일: 2026-12-17
+- 기준: [보드게임카페 기획서 v2](../../../documents/planning/boardgame-cafe-planning-v2)
+- 대상: 백엔드 MVP 데이터 모델
+
+> 이 문서는 요구사항을 데이터 관계로 옮긴 1차 초안입니다. 컬럼 타입, 인덱스, 개인정보 보관 방식, 미정 정책을 합의한 뒤 테이블 명세서와 API 계약으로 확정합니다.
+
+## MVP 포함 범위
+
+회원과 권한, 보드게임 카탈로그와 매장 보유 정보, 사용자 게임 등록 요청, 룰마 프로필과 마스터 게임 승인, 방과 참여자, 룰마 호출, 테이블 QR 체크인, 방 채팅을 포함합니다.
+
+MVP에서 평가·포인트·주문·결제·정산·시즌 심사 자동화는 제외합니다. 한 매장 운영을 전제로 하므로 매장 테이블만 모델링하며 `store` 테이블은 두지 않았습니다.
+
+## ERD
+
+```mermaid
+erDiagram
+    USERS {
+        uuid id PK
+        varchar phone_number UK
+        varchar nickname UK
+        varchar account_role
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    GAMES {
+        uuid id PK
+        varchar title
+        text description
+        varchar genre_code
+        numeric difficulty
+        smallint min_players
+        smallint max_players
+        smallint estimated_minutes
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    STORE_GAME_INVENTORY {
+        uuid game_id PK, FK
+        varchar management_number UK
+        smallint quantity
+        timestamptz updated_at
+    }
+
+    GAME_REGISTRATION_REQUESTS {
+        uuid id PK
+        uuid requester_user_id FK
+        uuid reviewed_by_user_id FK
+        uuid approved_game_id FK
+        varchar title
+        text description
+        varchar genre_code
+        numeric difficulty
+        smallint min_players
+        smallint max_players
+        smallint estimated_minutes
+        varchar status
+        timestamptz requested_at
+        timestamptz reviewed_at
+    }
+
+    RULEMASTER_PROFILES {
+        uuid user_id PK, FK
+        varchar grade_code
+        boolean is_available
+        timestamptz assigned_at
+        timestamptz updated_at
+    }
+
+    RULEMASTER_GRADE_POLICIES {
+        varchar grade_code PK
+        varchar grade_name
+        smallint required_beginner_games
+        smallint required_intermediate_games
+        smallint required_advanced_games
+        smallint required_sessions
+        uuid updated_by_user_id FK
+        timestamptz updated_at
+    }
+
+    RULEMASTER_GAME_MASTERIES {
+        uuid id PK
+        uuid rulemaster_user_id FK
+        uuid game_id FK
+        uuid approved_by_user_id FK
+        timestamptz approved_at
+    }
+
+    CAFE_TABLES {
+        uuid id PK
+        varchar table_number UK
+        varchar qr_payload UK
+        boolean is_active
+    }
+
+    CHECK_INS {
+        uuid id PK
+        uuid user_id FK
+        uuid cafe_table_id FK
+        timestamptz checked_in_at
+        timestamptz checked_out_at
+    }
+
+    ROOMS {
+        uuid id PK
+        uuid created_by_user_id FK
+        uuid game_id FK
+        varchar title
+        varchar status
+        varchar genre_code
+        numeric difficulty
+        varchar experience_level
+        smallint expected_minutes
+        smallint min_members
+        smallint max_members
+        boolean needs_rulemaster
+        timestamptz created_at
+        timestamptz started_at
+        timestamptz ended_at
+    }
+
+    ROOM_MEMBERS {
+        uuid id PK
+        uuid room_id FK
+        uuid user_id FK
+        uuid check_in_id FK
+        varchar participation_type
+        boolean is_host
+        timestamptz joined_at
+        timestamptz left_at
+    }
+
+    RULEMASTER_CALLS {
+        uuid id PK
+        uuid room_id FK
+        uuid requested_by_user_id FK
+        uuid game_id FK
+        uuid accepted_by_user_id FK
+        varchar request_type
+        varchar status
+        timestamptz requested_at
+        timestamptz responded_at
+    }
+
+    CHAT_MESSAGES {
+        uuid id PK
+        uuid room_id FK
+        uuid sender_user_id FK
+        text content
+        timestamptz created_at
+    }
+
+    USERS ||--o{ GAME_REGISTRATION_REQUESTS : submits
+    USERS o|--o{ GAME_REGISTRATION_REQUESTS : reviews
+    GAMES ||--o| STORE_GAME_INVENTORY : inventory
+    GAMES o|--o{ GAME_REGISTRATION_REQUESTS : approved_as
+
+    USERS ||--o| RULEMASTER_PROFILES : has
+    RULEMASTER_PROFILES ||--o{ RULEMASTER_GAME_MASTERIES : masters
+    GAMES ||--o{ RULEMASTER_GAME_MASTERIES : mastered_game
+    USERS ||--o{ RULEMASTER_GAME_MASTERIES : approves
+    USERS ||--o{ RULEMASTER_GRADE_POLICIES : configures
+
+    USERS ||--o{ CHECK_INS : checks_in
+    CAFE_TABLES ||--o{ CHECK_INS : used_at
+
+    USERS ||--o{ ROOMS : creates
+    GAMES o|--o{ ROOMS : selected_for
+    ROOMS ||--o{ ROOM_MEMBERS : includes
+    USERS ||--o{ ROOM_MEMBERS : joins
+    CHECK_INS o|--o{ ROOM_MEMBERS : verifies
+    ROOMS ||--o{ RULEMASTER_CALLS : receives
+    USERS ||--o{ RULEMASTER_CALLS : requests
+    USERS o|--o{ RULEMASTER_CALLS : accepts
+    GAMES o|--o{ RULEMASTER_CALLS : about
+    ROOMS ||--o{ CHAT_MESSAGES : contains
+    USERS ||--o{ CHAT_MESSAGES : sends
+```
+
+## 엔터티별 초안 설명
+
+| 엔터티 | 역할 | 주요 규칙 / 메모 |
+|---|---|---|
+| `users` | 전화번호로 식별하는 회원 | 일반 회원과 관리자 구분. 룰마는 별도 계정 유형이 아니라 회원에게 붙는 프로필로 표현한다. 전화번호 저장·보호 방식은 별도 결정한다. |
+| `games` | 매장 보유 및 지참 게임을 포함한 게임 카탈로그 | 난이도는 사장이 직접 부여한다. 매장 보유 여부와 수량은 재고 관계에서 관리한다. 장르 코드와 게임별 관리번호 체계는 미정 항목을 확인한다. |
+| `store_game_inventory` | 한 매장의 게임 보유 정보 | 초안은 게임당 보유 현황 한 행으로 가정한다. 여러 실물 게임을 개별 관리번호로 추적해야 하면 복수 재고 단위 테이블로 바꾼다. 보유하지 않은 지참 게임은 이 행이 없다. |
+| `game_registration_requests` | 회원이 요청한 게임 등록과 관리자 검토 | 승인하면 `games`에 반영하고 결과 게임을 연결한다. 중복 게임 판단 및 승인 후 보유 게임으로 등록할지 정책 확인이 필요하다. |
+| `rulemaster_profiles` | 룰마 지정 및 룰마 상태 | 룰마는 관리자 승인으로 회원에게 지정한다. 현재 등급과 호출 수신 가능 상태를 표시한다. 등급을 저장할지 매번 계산할지는 명세 단계에서 확정한다. |
+| `rulemaster_grade_policies` | 등급·승급 기준 설정 | 난이도 구간별 마스터 게임 수와 진행 횟수 기준을 관리한다. 실제 기준 수치는 게임 DB 규모 확인 뒤 정한다. |
+| `rulemaster_game_masteries` | 룰마가 마스터한 게임과 사장 승인 기록 | 같은 룰마와 게임 조합은 중복 승인되지 않도록 유일 제약을 둔다. 승인 기록은 승인한 관리자와 시각을 보존한다. |
+| `cafe_tables` | 테이블 번호와 QR 연결 정보 | QR payload 형식과 QR 교체·비활성화 정책을 확정한다. |
+| `check_ins` | 회원별 매장 이용 시작·종료 기록 | 체크인 시 테이블과 회원을 연결한다. MVP는 결제 없이 이용 시작 시각을 기록한다. 활성 체크인 중복 허용 여부 및 체크아웃 입력 방식은 결정이 필요하다. |
+| `rooms` | 방 모집·플레이 상태와 게임 조건 | 상태는 `RECRUITING → CLOSED → IN_PROGRESS → ENDED`. 방 생성 시 게임 추천 요청이면 `game_id`는 비어 있을 수 있다. 방장, 최대 인원, 룰마 필요 여부를 저장한다. |
+| `room_members` | 방에 참여한 회원과 참여 유형 | 참여 유형은 일반 참여자/룰마. 방장은 별도 `is_host`로 표시해 룰마 방장도 표현할 수 있게 한다. `check_in_id`는 현장 체크인 확인을 연결한다. 방당 회원은 한 번만 참여하도록 초안에서 가정한다. |
+| `rulemaster_calls` | 방의 룰마 호출 또는 게임 추천 요청과 응답 | 호출 종류, 대상 게임(없을 수 있음), 요청 상태, 응답한 룰마를 기록한다. 응답 후 해당 룰마가 `room_members`에도 추가되는 흐름을 API에서 보장한다. |
+| `chat_messages` | 방 실시간 채팅 기록 | 방 종료 후 사용자 화면에서는 숨기지만 서버 기록은 기획서에 따라 12개월 보관 후 삭제한다. |
+
+## 핵심 제약 후보
+
+- `users.phone_number`는 중복될 수 없다. 닉네임 중복 허용 여부는 정한다.
+- 한 룰마의 같은 게임 마스터 승인 기록은 중복되지 않는다.
+- 한 방의 같은 회원 참여 기록은 중복되지 않는다.
+- 체크인이 필요한 기능은 해당 회원의 유효한 체크인 기록을 `room_members.check_in_id`로 연결한다. 방 참여 전에 체크인을 강제할지 여부는 API 규칙에서 확정한다.
+- 방의 `min_members`는 `max_members`보다 작거나 같아야 한다.
+- 종료된 방에는 새 메시지나 신규 참여를 허용하지 않는다.
+- 방장만 참여자 강퇴, 모집 마감, 방 종료를 요청할 수 있다. 서버에서 권한을 검증한다.
+- 활성 체크인은 회원당 동시에 하나만 허용할지 결정한다.
+- 체크아웃 시각은 체크인 시각보다 뒤여야 한다.
+- 룰마 호출 응답자는 해당 게임의 마스터 승인을 받은 회원이어야 한다. 게임 추천 요청의 응답 기준은 별도 정의한다.
+
+## 아직 결정할 항목
+
+1. 전화번호와 닉네임 중복·변경 정책 및 전화번호 보호·보관 방식
+2. 게임 장르의 고정 코드 목록, 난이도 정밀도, 플레이 인원·시간의 단위
+3. 게임 보유 수량과 관리번호가 게임 제목 단위인지 실물 복사본 단위인지
+4. 게임 등록 요청 승인 시 카탈로그·재고를 어떻게 생성할지
+5. 룰마 현재 등급을 저장할지 정책값에서 계산할지
+6. 등급별 마스터 게임 개수와 진행 횟수 기준
+7. 룸에 선택 게임이 없는 추천 요청을 어떻게 저장하고, 호출을 몇 번 허용할지
+8. 체크인 중복·체크아웃·비정상 종료 처리
+9. 방 참여 이력 보존 방식 (퇴장 후 재참여 가능 여부)
+10. 계정 비활성화/삭제 시 채팅과 운영 이력을 어떻게 처리할지
+
+## 다음 산출물
+
+이 초안을 검토한 뒤 다음 순서로 구체화한다.
+
+1. 열린 항목 중 ERD에 영향을 주는 결정을 확정한다.
+2. 테이블 명세서에 컬럼 타입, NULL 여부, 기본값, PK/FK/UNIQUE/CHECK 제약을 기록한다.
+3. 같은 용어·상태를 API 요청·응답 계약과 일치시킨다.
+4. PostgreSQL DDL과 OpenAPI 문서 초안을 만든다.
