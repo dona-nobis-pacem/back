@@ -1,7 +1,7 @@
 # Dona Nobis Pacem MVP ERD 초안
 
-- 상태: 초안 (테이블·제약조건 검토 전)
-- 작성일: 2026-12-17
+- 상태: 초안 (JPA 공통 컬럼 반영, 정책 검토 전)
+- 수정일: 2026-12-21
 - 기준: [보드게임카페 기획서 v2](../../../documents/planning/boardgame-cafe-planning-v2)
 - 대상: 백엔드 MVP 데이터 모델
 
@@ -20,12 +20,12 @@ erDiagram
     USERS {
         uuid id PK
         varchar phone_number UK
-        varchar nickname UK
+        varchar nickname
         varchar account_role
-        timestamptz created_at
-        timestamptz updated_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
     GAMES {
         uuid id PK
         varchar title
@@ -36,17 +36,18 @@ erDiagram
         smallint max_players
         smallint estimated_minutes
         varchar status
-        timestamptz created_at
-        timestamptz updated_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
     STORE_GAME_INVENTORY {
         uuid game_id PK, FK
         varchar management_number UK
         smallint quantity
-        timestamptz updated_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
     GAME_REGISTRATION_REQUESTS {
         uuid id PK
         uuid requester_user_id FK
@@ -60,18 +61,12 @@ erDiagram
         smallint max_players
         smallint estimated_minutes
         varchar status
-        timestamptz requested_at
-        timestamptz reviewed_at
+        timestamp requested_at
+        timestamp reviewed_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
-    RULEMASTER_PROFILES {
-        uuid user_id PK, FK
-        varchar grade_code
-        boolean is_available
-        timestamptz assigned_at
-        timestamptz updated_at
-    }
-
     RULEMASTER_GRADE_POLICIES {
         varchar grade_code PK
         varchar grade_name
@@ -80,32 +75,48 @@ erDiagram
         smallint required_advanced_games
         smallint required_sessions
         uuid updated_by_user_id FK
-        timestamptz updated_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
+    RULEMASTER_PROFILES {
+        uuid user_id PK, FK
+        varchar grade_code FK
+        boolean is_available
+        timestamp assigned_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
+    }
     RULEMASTER_GAME_MASTERIES {
         uuid id PK
         uuid rulemaster_user_id FK
         uuid game_id FK
         uuid approved_by_user_id FK
-        timestamptz approved_at
+        timestamp approved_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
     CAFE_TABLES {
         uuid id PK
         varchar table_number UK
         varchar qr_payload UK
         boolean is_active
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
     CHECK_INS {
         uuid id PK
         uuid user_id FK
         uuid cafe_table_id FK
-        timestamptz checked_in_at
-        timestamptz checked_out_at
+        timestamp checked_in_at
+        timestamp checked_out_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
     ROOMS {
         uuid id PK
         uuid created_by_user_id FK
@@ -119,11 +130,12 @@ erDiagram
         smallint min_members
         smallint max_members
         boolean needs_rulemaster
-        timestamptz created_at
-        timestamptz started_at
-        timestamptz ended_at
+        timestamp started_at
+        timestamp ended_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
     ROOM_MEMBERS {
         uuid id PK
         uuid room_id FK
@@ -131,10 +143,12 @@ erDiagram
         uuid check_in_id FK
         varchar participation_type
         boolean is_host
-        timestamptz joined_at
-        timestamptz left_at
+        timestamp joined_at
+        timestamp left_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
     RULEMASTER_CALLS {
         uuid id PK
         uuid room_id FK
@@ -143,44 +157,48 @@ erDiagram
         uuid accepted_by_user_id FK
         varchar request_type
         varchar status
-        timestamptz requested_at
-        timestamptz responded_at
+        timestamp requested_at
+        timestamp responded_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
-
     CHAT_MESSAGES {
         uuid id PK
         uuid room_id FK
         uuid sender_user_id FK
         text content
-        timestamptz created_at
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
     }
 
-    USERS ||--o{ GAME_REGISTRATION_REQUESTS : submits
-    USERS o|--o{ GAME_REGISTRATION_REQUESTS : reviews
-    GAMES ||--o| STORE_GAME_INVENTORY : inventory
-    GAMES o|--o{ GAME_REGISTRATION_REQUESTS : approved_as
-
-    USERS ||--o| RULEMASTER_PROFILES : has
-    RULEMASTER_PROFILES ||--o{ RULEMASTER_GAME_MASTERIES : masters
-    GAMES ||--o{ RULEMASTER_GAME_MASTERIES : mastered_game
-    USERS ||--o{ RULEMASTER_GAME_MASTERIES : approves
-    USERS ||--o{ RULEMASTER_GRADE_POLICIES : configures
-
-    USERS ||--o{ CHECK_INS : checks_in
-    CAFE_TABLES ||--o{ CHECK_INS : used_at
-
-    USERS ||--o{ ROOMS : creates
-    GAMES o|--o{ ROOMS : selected_for
-    ROOMS ||--o{ ROOM_MEMBERS : includes
-    USERS ||--o{ ROOM_MEMBERS : joins
-    CHECK_INS o|--o{ ROOM_MEMBERS : verifies
-    ROOMS ||--o{ RULEMASTER_CALLS : receives
-    USERS ||--o{ RULEMASTER_CALLS : requests
-    USERS o|--o{ RULEMASTER_CALLS : accepts
-    GAMES o|--o{ RULEMASTER_CALLS : about
-    ROOMS ||--o{ CHAT_MESSAGES : contains
-    USERS ||--o{ CHAT_MESSAGES : sends
+    GAMES ||--o| STORE_GAME_INVENTORY : game_id
+    USERS ||--o{ GAME_REGISTRATION_REQUESTS : requester_user_id
+    USERS o|--o{ GAME_REGISTRATION_REQUESTS : reviewed_by_user_id
+    GAMES o|--o{ GAME_REGISTRATION_REQUESTS : approved_game_id
+    USERS o|--o{ RULEMASTER_GRADE_POLICIES : updated_by_user_id
+    USERS ||--o| RULEMASTER_PROFILES : user_id
+    RULEMASTER_GRADE_POLICIES ||--o{ RULEMASTER_PROFILES : grade_code
+    RULEMASTER_PROFILES ||--o{ RULEMASTER_GAME_MASTERIES : rulemaster_user_id
+    GAMES ||--o{ RULEMASTER_GAME_MASTERIES : game_id
+    USERS ||--o{ RULEMASTER_GAME_MASTERIES : approved_by_user_id
+    USERS ||--o{ CHECK_INS : user_id
+    CAFE_TABLES ||--o{ CHECK_INS : cafe_table_id
+    USERS ||--o{ ROOMS : created_by_user_id
+    GAMES o|--o{ ROOMS : game_id
+    ROOMS ||--o{ ROOM_MEMBERS : room_id
+    USERS ||--o{ ROOM_MEMBERS : user_id
+    CHECK_INS o|--o{ ROOM_MEMBERS : check_in_id
+    ROOMS ||--o{ RULEMASTER_CALLS : room_id
+    USERS ||--o{ RULEMASTER_CALLS : requested_by_user_id
+    GAMES o|--o{ RULEMASTER_CALLS : game_id
+    RULEMASTER_PROFILES o|--o{ RULEMASTER_CALLS : accepted_by_user_id
+    ROOMS ||--o{ CHAT_MESSAGES : room_id
+    USERS ||--o{ CHAT_MESSAGES : sender_user_id
 ```
+
+공통 시각 컬럼은 JPA BaseEntity에 대응한다. SQL 가져오기 자료는 [ERDCloud SQL](mvp-erdcloud.sql), 컬럼별 설명은 [테이블 명세서](../database/mvp-table-spec.md)를 참고한다.
 
 ## 엔터티별 초안 설명
 
