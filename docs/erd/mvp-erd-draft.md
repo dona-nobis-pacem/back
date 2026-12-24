@@ -1,7 +1,7 @@
 # Dona Nobis Pacem MVP ERD 초안
 
 - 상태: 초안 (JPA 공통 컬럼 반영, 정책 검토 전)
-- 수정일: 2026-12-21
+- 수정일: 2026-12-24
 - 기준: [보드게임카페 기획서 v2](../../../documents/planning/boardgame-cafe-planning-v2)
 - 대상: 백엔드 MVP 데이터 모델
 
@@ -9,7 +9,7 @@
 
 ## MVP 포함 범위
 
-회원과 권한, 보드게임 카탈로그와 매장 보유 정보, 사용자 게임 등록 요청, 룰마 프로필과 마스터 게임 승인, 방과 참여자, 룰마 호출, 테이블 QR 체크인, 방 채팅을 포함합니다.
+회원 역할과 룰마 등급, 보드게임 카탈로그와 매장 보유 정보, 사용자 게임 등록 요청, 룰마의 마스터 게임 승인, 방과 참여자, 룰마 호출, 테이블 QR 체크인, 방 채팅을 포함합니다.
 
 MVP에서 평가·포인트·주문·결제·정산·시즌 심사 자동화는 제외합니다. 한 매장 운영을 전제로 하므로 매장 테이블만 모델링하며 `store` 테이블은 두지 않았습니다.
 
@@ -22,6 +22,8 @@ erDiagram
         varchar phone_number UK
         varchar nickname
         varchar account_role
+        varchar rulemaster_grade
+        boolean rulemaster_available
         timestamp created_at
         timestamp updated_at
         timestamp deleted_at
@@ -75,15 +77,6 @@ erDiagram
         smallint required_advanced_games
         smallint required_sessions
         uuid updated_by_user_id FK
-        timestamp created_at
-        timestamp updated_at
-        timestamp deleted_at
-    }
-    RULEMASTER_PROFILES {
-        uuid user_id PK, FK
-        varchar grade_code FK
-        boolean is_available
-        timestamp assigned_at
         timestamp created_at
         timestamp updated_at
         timestamp deleted_at
@@ -178,9 +171,8 @@ erDiagram
     USERS o|--o{ GAME_REGISTRATION_REQUESTS : reviewed_by_user_id
     GAMES o|--o{ GAME_REGISTRATION_REQUESTS : approved_game_id
     USERS o|--o{ RULEMASTER_GRADE_POLICIES : updated_by_user_id
-    USERS ||--o| RULEMASTER_PROFILES : user_id
-    RULEMASTER_GRADE_POLICIES ||--o{ RULEMASTER_PROFILES : grade_code
-    RULEMASTER_PROFILES ||--o{ RULEMASTER_GAME_MASTERIES : rulemaster_user_id
+    RULEMASTER_GRADE_POLICIES o|--o{ USERS : rulemaster_grade
+    USERS ||--o{ RULEMASTER_GAME_MASTERIES : rulemaster_user_id
     GAMES ||--o{ RULEMASTER_GAME_MASTERIES : game_id
     USERS ||--o{ RULEMASTER_GAME_MASTERIES : approved_by_user_id
     USERS ||--o{ CHECK_INS : user_id
@@ -193,7 +185,7 @@ erDiagram
     ROOMS ||--o{ RULEMASTER_CALLS : room_id
     USERS ||--o{ RULEMASTER_CALLS : requested_by_user_id
     GAMES o|--o{ RULEMASTER_CALLS : game_id
-    RULEMASTER_PROFILES o|--o{ RULEMASTER_CALLS : accepted_by_user_id
+    USERS o|--o{ RULEMASTER_CALLS : accepted_by_user_id
     ROOMS ||--o{ CHAT_MESSAGES : room_id
     USERS ||--o{ CHAT_MESSAGES : sender_user_id
 ```
@@ -204,12 +196,11 @@ erDiagram
 
 | 엔터티 | 역할 | 주요 규칙 / 메모 |
 |---|---|---|
-| `users` | 전화번호로 식별하는 회원 | 일반 회원과 관리자 구분. 룰마는 별도 계정 유형이 아니라 회원에게 붙는 프로필로 표현한다. 전화번호 저장·보호 방식은 별도 결정한다. |
+| `users` | 전화번호로 식별하는 회원 | `account_role`로 USER/RULEMASTER/ADMIN을 구분한다. 룰마에게만 `rulemaster_grade`를 저장하고, 호출 수신 가능 여부는 `rulemaster_available`로 관리한다. 전화번호 정책은 별도 결정한다. |
 | `games` | 매장 보유 및 지참 게임을 포함한 게임 카탈로그 | 난이도는 사장이 직접 부여한다. 매장 보유 여부와 수량은 재고 관계에서 관리한다. 장르 코드와 게임별 관리번호 체계는 미정 항목을 확인한다. |
 | `store_game_inventory` | 한 매장의 게임 보유 정보 | 초안은 게임당 보유 현황 한 행으로 가정한다. 여러 실물 게임을 개별 관리번호로 추적해야 하면 복수 재고 단위 테이블로 바꾼다. 보유하지 않은 지참 게임은 이 행이 없다. |
 | `game_registration_requests` | 회원이 요청한 게임 등록과 관리자 검토 | 승인하면 `games`에 반영하고 결과 게임을 연결한다. 중복 게임 판단 및 승인 후 보유 게임으로 등록할지 정책 확인이 필요하다. |
-| `rulemaster_profiles` | 룰마 지정 및 룰마 상태 | 룰마는 관리자 승인으로 회원에게 지정한다. 현재 등급과 호출 수신 가능 상태를 표시한다. 등급을 저장할지 매번 계산할지는 명세 단계에서 확정한다. |
-| `rulemaster_grade_policies` | 등급·승급 기준 설정 | 난이도 구간별 마스터 게임 수와 진행 횟수 기준을 관리한다. 실제 기준 수치는 게임 DB 규모 확인 뒤 정한다. |
+| `rulemaster_grade_policies` | 등급·승급 기준 설정 | 난이도 구간별 마스터 게임 수와 진행 횟수 기준을 관리한다. 실제 기준 수치는 게임 DB 규모 확인 뒤 정한다. 룰마의 현재 등급은 `users.rulemaster_grade`에 저장한다. |
 | `rulemaster_game_masteries` | 룰마가 마스터한 게임과 사장 승인 기록 | 같은 룰마와 게임 조합은 중복 승인되지 않도록 유일 제약을 둔다. 승인 기록은 승인한 관리자와 시각을 보존한다. |
 | `cafe_tables` | 테이블 번호와 QR 연결 정보 | QR payload 형식과 QR 교체·비활성화 정책을 확정한다. |
 | `check_ins` | 회원별 매장 이용 시작·종료 기록 | 체크인 시 테이블과 회원을 연결한다. MVP는 결제 없이 이용 시작 시각을 기록한다. 활성 체크인 중복 허용 여부 및 체크아웃 입력 방식은 결정이 필요하다. |
