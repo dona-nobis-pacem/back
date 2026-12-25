@@ -4,6 +4,7 @@
 
 -- 도메인 테이블을 먼저 생성한 뒤 외래키를 선언합니다.
 
+-- UserRole enum 값은 USER, RULEMASTER, ADMIN입니다. RulemasterGrade 값은 APPRENTICE, WIZARD, ARCHMAGE, SAGE입니다.
 -- CHECK와 조회 인덱스는 명세서에서 검토합니다.
 
 CREATE TABLE users (
@@ -11,6 +12,8 @@ CREATE TABLE users (
     phone_number VARCHAR(20) NOT NULL,
     nickname VARCHAR(30) NOT NULL,
     account_role VARCHAR(20) NOT NULL DEFAULT 'USER',
+    rulemaster_grade VARCHAR(20) NULL,
+    rulemaster_available BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP(6) NOT NULL,
     updated_at TIMESTAMP(6) NOT NULL,
     deleted_at TIMESTAMP(6) NULL,
@@ -78,17 +81,6 @@ CREATE TABLE rulemaster_grade_policies (
     updated_at TIMESTAMP(6) NOT NULL,
     deleted_at TIMESTAMP(6) NULL,
     CONSTRAINT pk_rulemaster_grade_policies PRIMARY KEY (grade_code)
-);
-
-CREATE TABLE rulemaster_profiles (
-    user_id UUID NOT NULL,
-    grade_code VARCHAR(20) NOT NULL,
-    is_available BOOLEAN NOT NULL DEFAULT FALSE,
-    assigned_at TIMESTAMP(6) NOT NULL,
-    created_at TIMESTAMP(6) NOT NULL,
-    updated_at TIMESTAMP(6) NOT NULL,
-    deleted_at TIMESTAMP(6) NULL,
-    CONSTRAINT pk_rulemaster_profiles PRIMARY KEY (user_id)
 );
 
 CREATE TABLE rulemaster_game_masteries (
@@ -213,17 +205,13 @@ ALTER TABLE rulemaster_grade_policies
     ADD CONSTRAINT fk_rulemaster_grade_policies_updated_by_user_id
     FOREIGN KEY (updated_by_user_id) REFERENCES users (id);
 
-ALTER TABLE rulemaster_profiles
-    ADD CONSTRAINT fk_rulemaster_profiles_user_id
-    FOREIGN KEY (user_id) REFERENCES users (id);
-
-ALTER TABLE rulemaster_profiles
-    ADD CONSTRAINT fk_rulemaster_profiles_grade_code
-    FOREIGN KEY (grade_code) REFERENCES rulemaster_grade_policies (grade_code);
+ALTER TABLE users
+    ADD CONSTRAINT fk_users_rulemaster_grade
+    FOREIGN KEY (rulemaster_grade) REFERENCES rulemaster_grade_policies (grade_code);
 
 ALTER TABLE rulemaster_game_masteries
     ADD CONSTRAINT fk_rulemaster_game_masteries_rulemaster_user_id
-    FOREIGN KEY (rulemaster_user_id) REFERENCES rulemaster_profiles (user_id);
+    FOREIGN KEY (rulemaster_user_id) REFERENCES users (id);
 
 ALTER TABLE rulemaster_game_masteries
     ADD CONSTRAINT fk_rulemaster_game_masteries_game_id
@@ -275,7 +263,7 @@ ALTER TABLE rulemaster_calls
 
 ALTER TABLE rulemaster_calls
     ADD CONSTRAINT fk_rulemaster_calls_accepted_by_user_id
-    FOREIGN KEY (accepted_by_user_id) REFERENCES rulemaster_profiles (user_id);
+    FOREIGN KEY (accepted_by_user_id) REFERENCES users (id);
 
 ALTER TABLE chat_messages
     ADD CONSTRAINT fk_chat_messages_room_id
