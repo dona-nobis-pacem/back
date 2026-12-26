@@ -9,16 +9,34 @@
 
 CREATE TABLE users (
     id UUID NOT NULL,
-    phone_number VARCHAR(20) NOT NULL,
+    username VARCHAR(50) NOT NULL,
+    phone_number VARCHAR(20) NULL,
     nickname VARCHAR(30) NOT NULL,
-    account_role VARCHAR(20) NOT NULL DEFAULT 'USER',
+    email VARCHAR(254) NULL,
+    user_role VARCHAR(20) NOT NULL DEFAULT 'USER',
     rulemaster_grade VARCHAR(20) NULL,
     rulemaster_available BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP(6) NOT NULL,
     updated_at TIMESTAMP(6) NOT NULL,
     deleted_at TIMESTAMP(6) NULL,
     CONSTRAINT pk_users PRIMARY KEY (id),
-    CONSTRAINT uk_users_phone_number UNIQUE (phone_number)
+    CONSTRAINT uk_users_username UNIQUE (username),
+    CONSTRAINT uk_users_phone_number UNIQUE (phone_number),
+    CONSTRAINT uk_users_email UNIQUE (email)
+);
+
+CREATE TABLE user_social_accounts (
+    id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    provider VARCHAR(30) NOT NULL,
+    provider_user_id VARCHAR(255) NOT NULL,
+    linked_at TIMESTAMP(6) NOT NULL,
+    created_at TIMESTAMP(6) NOT NULL,
+    updated_at TIMESTAMP(6) NOT NULL,
+    deleted_at TIMESTAMP(6) NULL,
+    CONSTRAINT pk_user_social_accounts PRIMARY KEY (id),
+    CONSTRAINT uk_user_social_accounts_provider_user UNIQUE (provider, provider_user_id),
+    CONSTRAINT uk_user_social_accounts_user_provider UNIQUE (user_id, provider)
 );
 
 CREATE TABLE games (
@@ -188,6 +206,10 @@ CREATE TABLE chat_messages (
 ALTER TABLE store_game_inventory
     ADD CONSTRAINT fk_store_game_inventory_game_id
     FOREIGN KEY (game_id) REFERENCES games (id);
+
+ALTER TABLE user_social_accounts
+    ADD CONSTRAINT fk_user_social_accounts_user_id
+    FOREIGN KEY (user_id) REFERENCES users (id);
 
 ALTER TABLE game_registration_requests
     ADD CONSTRAINT fk_game_registration_requests_requester_user_id
