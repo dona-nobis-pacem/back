@@ -1,12 +1,12 @@
 # Dona Nobis Pacem MVP 테이블 명세서
 
 - 상태: 초안 (정책 및 컬럼 검토 전)
-- 수정일: 2026-12-21
+- 수정일: 2026-12-26
 - 기준: [MVP ERD](../erd/mvp-erd-draft.md)
 - DB: PostgreSQL
 - SQL 도식화: [ERDCloud 가져오기용 SQL](../erd/mvp-erdcloud.sql)
 
-ERD의 12개 테이블을 컬럼 단위로 정리한다. 아래 길이, 기본값, 상태값과 제약은 구현 전 검토할 제안이다. 단일 매장을 가정하며 평가, 포인트, 주문, 결제, 정산은 MVP 범위에서 제외한다.
+ERD의 13개 테이블을 컬럼 단위로 정리한다. 아래 길이, 기본값, 상태값과 제약은 구현 전 검토할 제안이다. 단일 매장을 가정하며 평가, 포인트, 주문, 결제, 정산은 MVP 범위에서 제외한다.
 
 ## 표기 및 공통 규칙
 
@@ -24,20 +24,37 @@ ERD의 12개 테이블을 컬럼 단위로 정리한다. 아래 길이, 기본�
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
 | id | uuid | 불가 | — | PK, 회원 식별자 |
-| phone_number | varchar(20) | 불가 | — | UQ, 전화번호 표기 방식은 정책 확정 필요 |
+| username | varchar(50) | 불가 | — | UQ, 계정 사용자명 |
+| phone_number | varchar(20) | 허용 | — | UQ, 전화번호 표기 방식은 정책 확정 필요 |
 | nickname | varchar(30) | 불가 | — | UQ 제안, 중복 정책 검토 |
-| account_role | varchar(20) | 불가 | `USER` | `UserRole` enum 문자열: `USER`, `RULEMASTER`, `ADMIN` |
+| email | varchar(254) | 허용 | — | UQ, 이메일 주소 |
+| user_role | varchar(20) | 불가 | `USER` | `UserRole` enum 문자열: `USER`, `RULEMASTER`, `ADMIN` |
 | rulemaster_grade | varchar(20) | 허용 | — | `RULEMASTER`만 값 보유. `RulemasterGrade` enum 문자열: `APPRENTICE`, `WIZARD`, `ARCHMAGE`, `SAGE` |
 | rulemaster_available | boolean | 불가 | `false` | 룰마 호출 수신 상태. 룰마가 아니면 false |
 | created_at | timestamp(6) | 불가 | — | BaseEntity, UTC 생성 시각 |
 | updated_at | timestamp(6) | 불가 | — | BaseEntity, UTC 수정 시각 |
 | deleted_at | timestamp(6) | 허용 | — | BaseEntity, UTC 논리 삭제 시각 |
 
-일반 회원·룰마·관리자 구분은 `UserRole` enum을 `account_role`에 문자열로 저장한다. 룰마 등급은 `RulemasterGrade` enum을 `rulemaster_grade`에 저장한다. 룰마 여부와 등급이 한 회원에만 적용되므로 별도 `rulemaster_profiles` 테이블은 두지 않는다. 전화번호와 닉네임 정책은 별도 결정한다.
+일반 회원·룰마·관리자 구분은 `UserRole` enum을 `user_role`에 문자열로 저장한다. 전화번호와 이메일은 각각 선택 입력이며, 회원은 등록된 전화번호·이메일 또는 연결된 소셜 계정으로 로그인한다. 소셜 계정은 `user_social_accounts`에서 회원과 연결한다. 룰마 등급은 `RulemasterGrade` enum을 `rulemaster_grade`에 저장한다. 룰마 여부와 등급이 한 회원에게 적용되므로 별도 `rulemaster_profiles` 테이블은 두지 않는다.
 
-제공된 `User.java` 예시와 맞출 때는 `userRole`을 `account_role`에 대응하고, `userId`는 이 문서의 `users.id`에 대응한다. `BaseEntity`의 생성·수정·논리 삭제 시각은 공통으로 상속한다. 현재 기획은 전화번호 인증과 닉네임 설정을 사용하므로 `username`, `password`, `email`, 상세 주소·생일을 위한 `UserInfo`는 MVP 테이블에 추가하지 않는다. 계정 정지 상태나 마지막 로그아웃 시각을 활용하는 요구도 기획서에 없어 `userStatus`, `logoutTime`은 보류한다. 필요성이 확정되면 별도 컬럼과 정책을 추가한다.
+제공된 `User.java` 예시와 맞출 때는 `userRole`을 `user_role`에 대응하고, `userId`는 이 문서의 `users.id`에 대응한다. `BaseEntity`의 생성·수정·논리 삭제 시각은 공통으로 상속한다. `username`, `nickname`, `email`, `phone_number`를 회원 행에 둔다. `password` 로그인 방식은 확정되지 않아 넣지 않았다. 상세 주소·생일을 위한 `UserInfo`, 계정 상태와 마지막 로그아웃 시각도 현재 기능에서 사용하지 않아 보류한다.
 
-## 2. games · 게임 카탈로그
+## 2. user_social_accounts · 소셜 로그인 연결
+
+| 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
+|---|---|---|---|---|
+| id | uuid | 불가 | — | PK |
+| user_id | uuid | 불가 | — | FK → `users.id` |
+| provider | varchar(30) | 불가 | — | 소셜 제공자 코드, 예: `GOOGLE`, `KAKAO` |
+| provider_user_id | varchar(255) | 불가 | — | 해당 제공자에서 발급한 회원 식별자 |
+| linked_at | timestamp(6) | 불가 | — | 연결 시각, UTC |
+| created_at | timestamp(6) | 불가 | — | BaseEntity, UTC 생성 시각 |
+| updated_at | timestamp(6) | 불가 | — | BaseEntity, UTC 수정 시각 |
+| deleted_at | timestamp(6) | 허용 | — | BaseEntity, UTC 논리 삭제 시각 |
+
+UQ: `(provider, provider_user_id)`로 같은 소셜 계정을 한 번만 연결한다. `(user_id, provider)`도 유일하게 두어 회원당 제공자별 연결을 하나로 제한한다. OAuth 토큰은 이 테이블에 저장하지 않는다.
+
+## 3. games · 게임 카탈로그
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -56,7 +73,7 @@ ERD의 12개 테이블을 컬럼 단위로 정리한다. 아래 길이, 기본�
 
 CHECK 후보: `min_players >= 1 AND max_players >= min_players`, `estimated_minutes > 0`. 방의 `expected_minutes`는 사용자가 해당 모임에 예상한 시간이고 이 값은 게임 자체의 평균 시간을 나타낸다. 난이도 범위는 구간 정책 확정 후 제한한다. 게임명 중복 판정은 별도 정책이다.
 
-## 3. store_game_inventory · 매장 보유 정보
+## 4. store_game_inventory · 매장 보유 정보
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -69,7 +86,7 @@ CHECK 후보: `min_players >= 1 AND max_players >= min_players`, `estimated_minu
 
 지참 게임은 보유 행이 없다. 이 초안은 게임 종류당 보유 행 하나와 관리 코드 하나를 가정한다. 관리번호는 보유 수량 각각의 일련번호가 아니다. 실물 복사본별 추적이 필요해지면 별도 재고 단위 테이블로 변경한다. 관리번호 형식은 장르·난이도·일련번호 정책에 맞춰 확정한다.
 
-## 4. game_registration_requests · 게임 등록 요청
+## 5. game_registration_requests · 게임 등록 요청
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -93,7 +110,7 @@ CHECK 후보: `min_players >= 1 AND max_players >= min_players`, `estimated_minu
 
 승인 시 결과 게임과 검토자를 연결한다. 입력 필수 항목, 중복 요청 처리, 반려 사유 저장 여부는 확정이 필요하다.
 
-## 5. rulemaster_grade_policies · 룰마 등급 기준
+## 6. rulemaster_grade_policies · 룰마 등급 기준
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -110,7 +127,7 @@ CHECK 후보: `min_players >= 1 AND max_players >= min_players`, `estimated_minu
 
 견습 마법사의 초급 5개·중급 3개·고급 1개는 기획서 기준이다. 상위 등급 수치와 진행 횟수 산정 방식은 확정 전 입력하지 않는다. 등급별 정책 이력과 구간 경계값 저장 구조는 추가 논의한다.
 
-## 6. rulemaster_game_masteries · 마스터 승인
+## 7. rulemaster_game_masteries · 마스터 승인
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -125,7 +142,7 @@ CHECK 후보: `min_players >= 1 AND max_players >= min_players`, `estimated_minu
 
 UQ: `(rulemaster_user_id, game_id)`. 동일 게임에 대한 중복 승인을 막는다. 승인 취소 이력이 필요하면 별도 이력 구조를 검토한다.
 
-## 7. cafe_tables · 매장 테이블
+## 8. cafe_tables · 매장 테이블
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -139,7 +156,7 @@ UQ: `(rulemaster_user_id, game_id)`. 동일 게임에 대한 중복 승인을 �
 
 QR 교체 이력 관리 여부와 payload 형식은 결정이 필요하다.
 
-## 8. check_ins · 개인 체크인
+## 9. check_ins · 개인 체크인
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -154,7 +171,7 @@ QR 교체 이력 관리 여부와 payload 형식은 결정이 필요하다.
 
 CHECK 후보: `checked_out_at IS NULL OR checked_out_at > checked_in_at`. 회원당 활성 체크인 하나를 채택하면 `checked_out_at IS NULL` 조건의 `user_id` 부분 유일 인덱스를 검토한다.
 
-## 9. rooms · 방
+## 10. rooms · 방
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -178,7 +195,7 @@ CHECK 후보: `checked_out_at IS NULL OR checked_out_at > checked_in_at`. 회원
 
 CHECK 후보: `min_members >= 1 AND max_members >= min_members`, `expected_minutes > 0`. 상태 전환과 종료 시각 일관성은 애플리케이션에서 확인한다. 방 생성자와 현재 방장이 달라질 수 있는지는 결정이 필요하다.
 
-## 10. room_members · 방 참여
+## 11. room_members · 방 참여
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -196,7 +213,7 @@ CHECK 후보: `min_members >= 1 AND max_members >= min_members`, `expected_minut
 
 UQ 후보: `(room_id, user_id)`. CHECK 후보: `left_at IS NULL OR left_at >= joined_at`. 체크인 회원과 참여 회원의 일치 및 방장 한 명 유지는 애플리케이션에서 확인한다. 재참여 이력 보존 방식에 따라 유일 제약을 재검토한다.
 
-## 11. rulemaster_calls · 룰마 호출
+## 12. rulemaster_calls · 룰마 호출
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -215,7 +232,7 @@ UQ 후보: `(room_id, user_id)`. CHECK 후보: `left_at IS NULL OR left_at >= jo
 
 게임 설명 요청의 대상 게임, 마스터 승인 여부, 응답자의 참여 등록을 함께 확인한다. 동시 수락과 호출 횟수 제한은 처리 정책으로 결정한다.
 
-## 12. chat_messages · 방 채팅
+## 13. chat_messages · 방 채팅
 
 | 컬럼 | 타입 | NULL | 기본값 | 제약 / 설명 |
 |---|---|---|---|---|
@@ -275,7 +292,8 @@ PK와 UQ의 인덱스 외에 조회 패턴에 따라 다음을 검토한다. Pos
 
 ## 제약 검토
 
-- `account_role`은 `USER`, `RULEMASTER`, `ADMIN` 중 하나다. `rulemaster_grade`는 `RULEMASTER`일 때만 값이 있으며, 나머지 역할은 NULL이다. `rulemaster_available` 기본값은 false다.
+- `user_role`은 `USER`, `RULEMASTER`, `ADMIN` 중 하나다. `rulemaster_grade`는 `RULEMASTER`일 때만 값이 있으며, 나머지 역할은 NULL이다. `rulemaster_available` 기본값은 false다.
+- 전화번호와 이메일은 각각 유일하다. 전화번호·이메일·소셜 계정 중 하나 이상은 로그인 수단으로 연결되어야 하며, 이 조건은 여러 테이블을 확인하므로 애플리케이션에서 보장한다.
 
 - 게임과 방은 최소 인원이 1 이상이고 최대 인원이 최소 인원 이상이어야 한다. 예상 시간은 양수로 제한한다.
 - 등급별 요구 수와 재고 수량은 0 이상으로 제한한다.

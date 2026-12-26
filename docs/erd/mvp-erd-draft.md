@@ -1,7 +1,7 @@
 # Dona Nobis Pacem MVP ERD 초안
 
 - 상태: 초안 (JPA 공통 컬럼 반영, 정책 검토 전)
-- 수정일: 2026-12-24
+- 수정일: 2026-12-26
 - 기준: [보드게임카페 기획서 v2](../../../documents/planning/boardgame-cafe-planning-v2)
 - 대상: 백엔드 MVP 데이터 모델
 
@@ -9,7 +9,7 @@
 
 ## MVP 포함 범위
 
-회원 역할과 룰마 등급, 보드게임 카탈로그와 매장 보유 정보, 사용자 게임 등록 요청, 룰마의 마스터 게임 승인, 방과 참여자, 룰마 호출, 테이블 QR 체크인, 방 채팅을 포함합니다.
+회원 역할과 룰마 등급, 전화번호·이메일·소셜 계정 연결, 보드게임 카탈로그와 매장 보유 정보, 사용자 게임 등록 요청, 룰마의 마스터 게임 승인, 방과 참여자, 룰마 호출, 테이블 QR 체크인, 방 채팅을 포함합니다.
 
 MVP에서 평가·포인트·주문·결제·정산·시즌 심사 자동화는 제외합니다. 한 매장 운영을 전제로 하므로 매장 테이블만 모델링하며 `store` 테이블은 두지 않았습니다.
 
@@ -19,11 +19,23 @@ MVP에서 평가·포인트·주문·결제·정산·시즌 심사 자동화는 
 erDiagram
     USERS {
         uuid id PK
+        varchar username UK
         varchar phone_number UK
         varchar nickname
-        varchar account_role
+        varchar email UK
+        varchar user_role
         varchar rulemaster_grade
         boolean rulemaster_available
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at
+    }
+    USER_SOCIAL_ACCOUNTS {
+        uuid id PK
+        uuid user_id FK
+        varchar provider
+        varchar provider_user_id
+        timestamp linked_at
         timestamp created_at
         timestamp updated_at
         timestamp deleted_at
@@ -170,6 +182,7 @@ erDiagram
     USERS ||--o{ GAME_REGISTRATION_REQUESTS : requester_user_id
     USERS o|--o{ GAME_REGISTRATION_REQUESTS : reviewed_by_user_id
     GAMES o|--o{ GAME_REGISTRATION_REQUESTS : approved_game_id
+    USERS ||--o{ USER_SOCIAL_ACCOUNTS : user_id
     USERS o|--o{ RULEMASTER_GRADE_POLICIES : updated_by_user_id
     RULEMASTER_GRADE_POLICIES o|--o{ USERS : rulemaster_grade
     USERS ||--o{ RULEMASTER_GAME_MASTERIES : rulemaster_user_id
@@ -196,7 +209,8 @@ erDiagram
 
 | 엔터티 | 역할 | 주요 규칙 / 메모 |
 |---|---|---|
-| `users` | 전화번호로 식별하는 회원 | `account_role`로 USER/RULEMASTER/ADMIN을 구분한다. 룰마에게만 `rulemaster_grade`를 저장하고, 호출 수신 가능 여부는 `rulemaster_available`로 관리한다. 전화번호 정책은 별도 결정한다. |
+| `users` | 사용자명과 로그인 정보를 가진 회원 | `user_role`로 USER/RULEMASTER/ADMIN을 구분한다. 전화번호·이메일은 각각 선택 입력이며 소셜 계정으로만 로그인할 수도 있다. 룰마에게만 `rulemaster_grade`를 저장하고, 호출 수신 가능 여부는 `rulemaster_available`로 관리한다. |
+| `user_social_accounts` | 외부 소셜 계정과 회원 연결 | 제공자 코드와 제공자가 발급한 사용자 식별자를 저장해 여러 소셜 로그인을 회원에 연결한다. |
 | `games` | 매장 보유 및 지참 게임을 포함한 게임 카탈로그 | 난이도는 사장이 직접 부여한다. 매장 보유 여부와 수량은 재고 관계에서 관리한다. 장르 코드와 게임별 관리번호 체계는 미정 항목을 확인한다. |
 | `store_game_inventory` | 한 매장의 게임 보유 정보 | 초안은 게임당 보유 현황 한 행으로 가정한다. 여러 실물 게임을 개별 관리번호로 추적해야 하면 복수 재고 단위 테이블로 바꾼다. 보유하지 않은 지참 게임은 이 행이 없다. |
 | `game_registration_requests` | 회원이 요청한 게임 등록과 관리자 검토 | 승인하면 `games`에 반영하고 결과 게임을 연결한다. 중복 게임 판단 및 승인 후 보유 게임으로 등록할지 정책 확인이 필요하다. |
@@ -211,7 +225,8 @@ erDiagram
 
 ## 핵심 제약 후보
 
-- `users.phone_number`는 중복될 수 없다. 닉네임 중복 허용 여부는 정한다.
+- `users.username`, `phone_number`, `email`은 각각 중복될 수 없다. 전화번호·이메일·소셜 계정 중 하나 이상은 로그인 수단으로 연결되어야 하며, 여러 테이블을 확인하는 조건은 애플리케이션에서 보장한다.
+- 같은 제공자의 소셜 사용자 식별자는 한 회원에게만 연결한다.
 - 한 룰마의 같은 게임 마스터 승인 기록은 중복되지 않는다.
 - 한 방의 같은 회원 참여 기록은 중복되지 않는다.
 - 체크인이 필요한 기능은 해당 회원의 유효한 체크인 기록을 `room_members.check_in_id`로 연결한다. 방 참여 전에 체크인을 강제할지 여부는 API 규칙에서 확정한다.
@@ -224,16 +239,17 @@ erDiagram
 
 ## 아직 결정할 항목
 
-1. 전화번호와 닉네임 중복·변경 정책 및 전화번호 보호·보관 방식
-2. 게임 장르의 고정 코드 목록, 난이도 정밀도, 플레이 인원·시간의 단위
-3. 게임 보유 수량과 관리번호가 게임 제목 단위인지 실물 복사본 단위인지
-4. 게임 등록 요청 승인 시 카탈로그·재고를 어떻게 생성할지
-5. 룰마 현재 등급을 저장할지 정책값에서 계산할지
-6. 등급별 마스터 게임 개수와 진행 횟수 기준
-7. 룸에 선택 게임이 없는 추천 요청을 어떻게 저장하고, 호출을 몇 번 허용할지
-8. 체크인 중복·체크아웃·비정상 종료 처리
-9. 방 참여 이력 보존 방식 (퇴장 후 재참여 가능 여부)
-10. 계정 비활성화/삭제 시 채팅과 운영 이력을 어떻게 처리할지
+1. 기획서 v2에서는 소셜 로그인을 3차 확장으로 두었지만, 이번 데이터 모델에는 현재 요청에 따라 연결 구조를 포함했다. MVP 적용 시점은 기획서에서 맞춘다.
+2. 사용자명·전화번호·이메일·닉네임 변경 및 중복 정책, 전화번호·이메일 인증 방식
+3. 게임 장르의 고정 코드 목록, 난이도 정밀도, 플레이 인원·시간의 단위
+4. 게임 보유 수량과 관리번호가 게임 제목 단위인지 실물 복사본 단위인지
+5. 게임 등록 요청 승인 시 카탈로그·재고를 어떻게 생성할지
+6. 룰마 현재 등급을 저장할지 정책값에서 계산할지
+7. 등급별 마스터 게임 개수와 진행 횟수 기준
+8. 룸에 선택 게임이 없는 추천 요청을 어떻게 저장하고, 호출을 몇 번 허용할지
+9. 체크인 중복·체크아웃·비정상 종료 처리
+10. 방 참여 이력 보존 방식 (퇴장 후 재참여 가능 여부)
+11. 계정 비활성화/삭제 시 채팅과 운영 이력을 어떻게 처리할지
 
 ## 다음 산출물
 
