@@ -1,46 +1,42 @@
-# ⚙️ Dona Nobis Pacem · API
+# Dona Nobis Pacem API
 
-룰마스터 중심 24시간 보드게임카페 앱의 **백엔드 서버**입니다.
-웹(PWA)과 이후 앱이 함께 쓰는 공용 API를 제공합니다.
+룰마스터 중심 보드게임카페의 웹과 앱에서 사용하는 Spring Boot API 서버입니다.
 
-> 📖 기획서와 설계 문서는 [documents](https://github.com/dona-nobis-pacem/documents)를 참고하세요.
+## 기술 구성
 
-## 역할
+- Java 17, Spring Boot, Gradle
+- Spring Data JPA, PostgreSQL
+- 향후 WebSocket/STOMP와 Spring Batch 기능을 추가할 예정입니다.
 
-- 회원가입·로그인 (전화번호 인증)
-- 보드게임 DB, 룰마(등급·마스터 게임) 관리
-- 방 생성·참여, 실시간 채팅(WebSocket/STOMP)
-- QR 체크인과 이용 시간 기록
+## 로컬 실행
 
-## 기술 스택
-
-Spring Boot · PostgreSQL(Supabase) · WebSocket(STOMP) · Spring Batch(예정) · Docker
-
-## 실행 방법
+Java 17과 Docker Compose가 필요합니다. 저장소 루트에서 실행합니다.
 
 ```bash
-# 1. 환경변수 준비
-cp .env.example .env      # 값은 직접 채우세요 (.env는 커밋 금지)
-
-# 2. 실행
-./gradlew bootRun         # Maven이면 ./mvnw spring-boot:run
+cp .env.example .env
+docker compose up -d
+./gradlew bootRun
 ```
 
-## 환경변수 (`.env.example`)
+`.env`는 Spring Boot와 Docker Compose가 읽습니다. 로컬 DB 값을 변경할 때는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 함께 확인하세요. 외부 PostgreSQL을 사용한다면 해당 연결 값으로 설정하고 Compose 단계는 생략합니다.
 
-```
-DB_URL=
-DB_USERNAME=
-DB_PASSWORD=
-```
+서버 실행 후 `GET http://localhost:8080/api/v1/health`로 애플리케이션 응답을 확인할 수 있습니다. 로컬 DB를 중지하려면 `docker compose down`을 실행합니다. 데이터 볼륨은 유지됩니다.
 
-> 🔒 비밀번호·키는 코드에 직접 쓰지 말고 환경변수로 관리합니다.
+## 설정
 
-## 상태
+| 변수 | 설명 |
+| --- | --- |
+| `DB_URL` | PostgreSQL JDBC URL |
+| `DB_USERNAME` | DB 사용자 이름 |
+| `DB_PASSWORD` | DB 비밀번호 |
+| `SPRING_PROFILES_ACTIVE` | 로컬 실행 예시는 `local` |
 
-🌱 **MVP 준비 중**
+공통 설정은 `src/main/resources/application.yml`에 있습니다. `application-local.yml`은 로컬 SQL 출력을 설정합니다. `.env`는 Git에서 제외되며 예시 파일만 저장소에 포함합니다.
 
-**다음 할 일**
-- [ ] 프로젝트 기본 설정과 DB 연결
-- [ ] 회원 / 인증 API
-- [ ] 보드게임 목록·등록 API
+## 공통 코드
+
+- `BaseEntity`는 UTC 기준 생성, 수정, 논리 삭제 시각을 제공합니다. JPA 엔터티에서 상속합니다.
+- `JpaAuditingConfig`는 생성과 수정 시각에 UTC를 사용합니다.
+- `ApiResponse`와 `GlobalExceptionHandler`는 API 응답 형식을 제공합니다.
+
+현재 데이터 모델은 [ERD 초안](docs/erd/mvp-erd-draft.md)과 [테이블 명세서](docs/database/mvp-table-spec.md)를 참고합니다. 스키마 생성과 마이그레이션은 후속 작업에서 구성합니다.
