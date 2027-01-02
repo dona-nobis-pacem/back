@@ -39,4 +39,12 @@ docker compose up -d
 - `JpaAuditingConfig`는 생성과 수정 시각에 UTC를 사용합니다.
 - `ApiResponse`와 `GlobalExceptionHandler`는 API 응답 형식을 제공합니다.
 
+### 공통 구성 설명
+
+- 시각은 UTC로 통일합니다. `LocalDateTime`은 시간대 정보를 담지 않으므로 저장된 값을 UTC로 해석해야 합니다. 생성·수정 시각은 `JpaAuditingConfig`, 삭제 시각은 `softDelete()`에서 UTC로 기록합니다. 화면에서 표시할 때는 필요한 시간대로 변환합니다.
+- `gradle/wrapper/gradle-wrapper.jar`와 `gradle-wrapper.properties`는 `gradlew`, `gradlew.bat`와 함께 Git에 포함합니다. 개발자와 CI가 지정된 Gradle 버전을 사용할 수 있도록 합니다.
+- `ApiError`는 오류 코드와 사용자에게 전달할 메시지, 선택적인 필드별 오류를 담습니다. `fields`가 없으면 JSON에서 생략합니다. 예를 들어 입력값 검증 실패 시 필드 이름과 오류 메시지를 전달할 수 있습니다.
+- `HealthController`의 `/api/v1/health`는 앱이 HTTP 요청에 응답하는지 확인하는 용도입니다. 프론트의 연결 확인이나 배포 환경의 상태 확인에 사용할 수 있습니다. DB 연결 상태까지 검사하지는 않습니다.
+- 현재 공통 클래스는 Java의 `record`와 직접 작성한 getter를 사용하므로 Lombok 의존성이 필요하지 않습니다. 이후 엔터티에서 Lombok을 쓰기로 하면 Gradle에 의존성과 annotation processor를 함께 추가합니다.
+
 현재 데이터 모델은 [ERD 초안](docs/erd/mvp-erd-draft.md)과 [테이블 명세서](docs/database/mvp-table-spec.md)를 참고합니다. 스키마 생성과 마이그레이션은 후속 작업에서 구성합니다.
